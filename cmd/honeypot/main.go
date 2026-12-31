@@ -30,13 +30,7 @@ func main() {
 	}
 	defer store.Close()
 
-	config := &ssh.ServerConfig{
-		ServerVersion: serverVersion,
-		PasswordCallback: func(meta ssh.ConnMetadata, password []byte) (*ssh.Permissions, error) {
-			return refusePassword(store, meta, password)
-		},
-	}
-	config.AddHostKey(hostKey)
+	config := newServerConfig(store, hostKey)
 
 	listener, err := net.Listen("tcp", listenAddress)
 	if err != nil {
@@ -55,6 +49,17 @@ func main() {
 		}
 		go handleConnection(conn, config)
 	}
+}
+
+func newServerConfig(store *Store, hostKey ssh.Signer) *ssh.ServerConfig {
+	config := &ssh.ServerConfig{
+		ServerVersion: serverVersion,
+		PasswordCallback: func(meta ssh.ConnMetadata, password []byte) (*ssh.Permissions, error) {
+			return refusePassword(store, meta, password)
+		},
+	}
+	config.AddHostKey(hostKey)
+	return config
 }
 
 func refusePassword(store *Store, meta ssh.ConnMetadata, password []byte) (*ssh.Permissions, error) {

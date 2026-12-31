@@ -2,15 +2,17 @@ package main
 
 import (
 	"errors"
-	"golang.org/x/crypto/ssh"
 	"log"
 	"net"
 	"time"
+
+	"golang.org/x/crypto/ssh"
 )
 
 const (
 	listenAddress = "127.0.0.1:2222"
 	hostKeyPath   = "data/host_key"
+	databasePath  = "data/honeypot.db"
 	serverVersion = "SSH-2.0-OpenSSH_9.6p1"
 	loginTimeout  = 60 * time.Second
 )
@@ -20,24 +22,32 @@ func main() {
 	if err != nil {
 		log.Fatal(err)
 	}
-	log.Println("Host key fingerprint", ssh.FingerprintSHA256(hostKey.PublicKey()))
+	log.Println("host key fingerprint", ssh.FingerprintSHA256(hostKey.PublicKey()))
+
+	store, err := openStore(databasePath)
+	if err != nil {
+		log.Fatal(err)
+	}
+	defer store.Close()
 
 	config := &ssh.ServerConfig{
-		ServerVersion:    serverVersion,
-		PasswordCallback: refusePassword,
+		ServerVersion: serverVersion,
+		PasswordCallback: func(meta ssh.ConnMetadata, password []byte) (*ssh.Permissions, error) {
+			return refusePassword(store, meta, password)
+		},
 	}
 	config.AddHostKey(hostKey)
 
-	listner, err := net.Listen("tcp", listenAddress)
+	listener, err := net.Listen("tcp", listenAddress)
 	if err != nil {
 		log.Fatalf("cannot listen on %s: %v", listenAddress, err)
 	}
-	defer listner.Close()
+	defer listener.Close()
 
 	log.Println("honeypot listening on", listenAddress)
 
 	for {
-		conn, err := listner.Accept()
+		conn, err := listener.Accept()
 		if err != nil {
 			log.Println("accept failed:", err)
 			time.Sleep(100 * time.Millisecond)
@@ -47,8 +57,13 @@ func main() {
 	}
 }
 
-func refusePassword(meta ssh.ConnMetadata, password []byte) (*ssh.Permissions, error) {
-	recordAttempt(newAttempt(meta, password))
+func refusePassword(store *Store, meta ssh.ConnMetadata, password []byte) (*ssh.Permissions, error) {
+	attempt := newAttempt(meta, password)
+	if err := store.SaveAttempt(attempt); err != nil {
+		log.Println("cannot save attempt:", err)
+	} else {
+		log.Printf("attempt saved from %s as %q", attempt.IP, attempt.Username)
+	}
 	return nil, errors.New("access denied")
 }
 

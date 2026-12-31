@@ -1,7 +1,6 @@
 package main
 
 import (
-	"log"
 	"net"
 	"time"
 
@@ -30,8 +29,4 @@ func newAttempt(meta ssh.ConnMetadata, password []byte) Attempt {
 		Username:      meta.User(),
 		Password:      string(password),
 	}
-}
-
-func recordAttempt(a Attempt) {
-	log.Printf("attempt time=%s ip=%s client=%q user=%q password=%q", a.Time.Format(time.RFC3339), a.IP, a.ClientVersion, a.Username, a.Password)
 }

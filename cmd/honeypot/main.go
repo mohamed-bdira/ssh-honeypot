@@ -2,28 +2,28 @@ package main
 
 import (
 	"errors"
+	"golang.org/x/crypto/ssh"
 	"log"
 	"net"
 	"time"
-	"golang.org/x/crypto/ssh"
 )
 
 const (
 	listenAddress = "127.0.0.1:2222"
-	hostKeyPath = "data/host_key"
+	hostKeyPath   = "data/host_key"
 	serverVersion = "SSH-2.0-OpenSSH_9.6p1"
-	loginTimeout = 60 * time.Second
+	loginTimeout  = 60 * time.Second
 )
 
 func main() {
 	hostKey, err := loadOrCreateHostKey(hostKeyPath)
-	if err != nil{
+	if err != nil {
 		log.Fatal(err)
 	}
 	log.Println("Host key fingerprint", ssh.FingerprintSHA256(hostKey.PublicKey()))
 
 	config := &ssh.ServerConfig{
-		ServerVersion: serverVersion,
+		ServerVersion:    serverVersion,
 		PasswordCallback: refusePassword,
 	}
 	config.AddHostKey(hostKey)
@@ -36,9 +36,9 @@ func main() {
 
 	log.Println("honeypot listening on", listenAddress)
 
-	for{
+	for {
 		conn, err := listner.Accept()
-		if err != nil{
+		if err != nil {
 			log.Println("accept failed:", err)
 			time.Sleep(100 * time.Millisecond)
 			continue
@@ -48,7 +48,7 @@ func main() {
 }
 
 func refusePassword(meta ssh.ConnMetadata, password []byte) (*ssh.Permissions, error) {
-	log.Printf("login attempt from %s as %q", meta.RemoteAddr(), meta.User())
+	recordAttempt(newAttempt(meta, password))
 	return nil, errors.New("access denied")
 }
 
@@ -57,13 +57,13 @@ func handleConnection(conn net.Conn, config *ssh.ServerConfig) {
 
 	log.Println("connection from", conn.RemoteAddr())
 
-	if err := conn.SetDeadline(time.Now().Add(loginTimeout)); err != nil{
+	if err := conn.SetDeadline(time.Now().Add(loginTimeout)); err != nil {
 		log.Println("cannot set deadline:", err)
 		return
 	}
 
 	sshConn, _, _, err := ssh.NewServerConn(conn, config)
-	if err != nil{
+	if err != nil {
 		log.Printf("login ended for %s: %v", conn.RemoteAddr(), err)
 		return
 	}
